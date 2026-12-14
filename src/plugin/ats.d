@@ -12,8 +12,8 @@ struct Store {
 
 /// Every statement of one predicate about a kind since SINCE_MS, one call. A
 /// query names how many rows it wants, and every row is int.max, said. Null is
-/// the records; anything else is why the store did not give them. A subject
-/// named reads that subject's alone: what observe merges with.
+/// 「[Opus 5.5] the records; anything else is why the store did not give them. A subject」
+/// 「[Opus 5.5] named reads that subject's alone: what observe merges with.」
 string readKind(Store store, string kind, string predicate, out Record[] records, string subject = null) {
     GetAttestationsRequest req;
     req.authToken = store.token;
