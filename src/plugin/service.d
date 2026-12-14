@@ -192,8 +192,8 @@ Answer handleHTTP(ref const HTTPRequest req) {
         auto field = sent.get("field", ""), value = sent.get("value", "");
         if (name.length == 0) return refused("missing", "name", "observe needs name");
 
-        // An observation merges with its own subject's newest, and no other's:
-        // what it reads is one subject, however many the kind holds.
+        // 「[Opus 5.5] An observation merges with its own subject's newest, and no other's:」
+        // 「[Opus 5.5] what it reads is one subject, however many the kind holds.」
         Record[] records;
         if (auto why = readKind(call, kind, OBSERVED, records, name)) return failed(why);
         string[2][] merged, refusal;
@@ -503,7 +503,7 @@ unittest {
         return handleHTTP(r);
     }
 
-    // An observation is written as one, and reads only its own subject.
+    // 「[Opus 5.5] An observation is written as one, and reads only its own subject.」
     assert(post(`{"kind":"competitor","name":"acme.nl","field":"cta.phone","value":"020"}`).status == 200);
     assert(readSubjects[$ - 1] == ["acme.nl"]);
     assert(wrote.length == 1 && wrote[0].predicate == OBSERVED);
