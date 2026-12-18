@@ -51,12 +51,16 @@ enum H2_PREFACE = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
 // asks for more, so no frame this sends may carry more.
 enum MAX_FRAME = 16_384;
 
+/// 「[Opus 5.5] Whether the last read that came back empty ran out of time, not off the end.」
+private bool readTimedOut;
+
 ubyte[] readExact(Socket sock, size_t n) {
     if (n == 0) return [];
     auto buf = new ubyte[n];
     size_t total = 0;
     while (total < n) {
         auto received = sock.receive(buf[total .. n]);
+        readTimedOut = received < 0 && wouldHaveBlocked();
         if (received <= 0) return null;
         total += received;
     }
@@ -342,6 +346,10 @@ Called grpcCall(string address, string method, const ubyte[] requestProto, int t
     string status, message;
     while (true) {
         auto f = readFrame(sock);
+        // 「[Opus 5.5] On 2026-12-17 devkq's store answered nothing for 37.8 s and this said the」
+        // 「[Opus 5.5] connection closed: a read that runs out of time says so.」
+        if (f is null && readTimedOut)
+            return Called(null, method ~ ": no answer in " ~ to!string(timeoutMs / 1000) ~ " s");
         if (f is null) return Called(null, method ~ ": the connection closed before the call ended");
 
         switch (f.type) {
@@ -397,4 +405,30 @@ unittest {
     assert(grpcUnframe(grpcFrame(data), message) && message == data);
     assert(grpcUnframe(grpcFrame([]), message) && message.length == 0);
     assert(!grpcUnframe([0, 0, 0, 0, 9, 1], message));
+}
+
+/// 「[Opus 5.5] A store that takes the call and answers nothing is said to have run out of time;」
+/// 「[Opus 5.5] one that closes is said to have closed.」
+unittest {
+    import core.thread : Thread;
+    import std.algorithm : endsWith;
+
+    auto silent = new TcpSocket();
+    silent.bind(new InternetAddress("127.0.0.1", 0));
+    silent.listen(1);
+    scope(exit) silent.close();
+    auto waited = grpcCall(silent.localAddress.toAddrString ~ ":" ~ silent.localAddress.toPortString,
+        "/protocol.ATSStoreService/GetAttestations", [], 1000);
+    assert(waited.error.endsWith(": no answer in 1 s"), waited.error);
+
+    auto closing = new TcpSocket();
+    closing.bind(new InternetAddress("127.0.0.1", 0));
+    closing.listen(1);
+    scope(exit) closing.close();
+    auto closer = new Thread({ closing.accept().close(); });
+    closer.start();
+    auto closed = grpcCall(closing.localAddress.toAddrString ~ ":" ~ closing.localAddress.toPortString,
+        "/protocol.ATSStoreService/GetAttestations", [], 5000);
+    closer.join();
+    assert(closed.error.endsWith(": the connection closed before the call ended"), closed.error);
 }
